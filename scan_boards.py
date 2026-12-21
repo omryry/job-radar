@@ -22,7 +22,7 @@ AI_KEEP = re.compile(r"forward[- ]?deploy|deployment (strategist|engineer|lead)|
 AI_DROP = re.compile(r"research|scientist|machine learning|\bml\b|mlops|computer vision|deep learning|data engineer|algorithm|"
                      r"hardware|firmware|silicon|asic|rf\b|intern\b|student|סטודנט|junior|ג'וניור|"
                      r"sales (manager|representative|executive|director)|account (manager|executive)|business development|"
-                     r"pre-?sales|marketing|marketer|vlsi|\bcad\b|\bsoc\b|design automation|\bchip|\bhpc\b|\brl\b|\bsdr\b|\bbdr\b|recruit|מכירות|שיווק|אלגוריתם|חומרה|בודק|qa\b", re.I)
+                     r"pre-?sales|marketing|marketer|developer|back ?end|full ?stack|principal software|researcher|reseacher|מפתח|בדיקות|אדמינ|vlsi|\bcad\b|\bsoc\b|design automation|\bchip|\bhpc\b|\brl\b|\bsdr\b|\bbdr\b|recruit|מכירות|שיווק|אלגוריתם|חומרה|בודק|qa\b", re.I)
 KEEP = re.compile(r"program|project|pmo|delivery|chief of staff|product|operations|transformation|implementation|adoption|enablement|"
                   r"\bpm\b|\btpm\b|פרויקט|פרוייקט|תוכני|תכני|מוצר|טרנספורמציה|הטמע|\bAI\b", re.I)
 DROP = re.compile(r"hardware|firmware|silicon|\bchip|asic|mechanic|electric|civil|construction|building|real estate|בני[יה]|בינוי|"
