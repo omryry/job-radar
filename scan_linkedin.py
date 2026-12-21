@@ -6,18 +6,41 @@ from concurrent.futures import ThreadPoolExecutor
 sys.stdout.reconfigure(encoding="utf-8"); sys.stderr.reconfigure(encoding="utf-8")
 SECS = sys.argv[1] if len(sys.argv) > 1 else "259200"
 KNOWN = set(open(sys.argv[2], encoding="utf-8").read().split()) if len(sys.argv) > 2 else set()
+# Two tracks. "ai": forward-deployed and hands-on AI-builder roles (the main focus). "pm": program/project/product roles.
 # Broad terms are read to the end of the results (LinkedIn matches loosely, so they also catch most specific
 # titles); specific terms only need their first, most relevant pages.
-DEEP = ["Project Manager", "Program Manager", "Product Manager", "PMO", "מנהל פרויקטים", "מנהל מוצר"]
-KW = DEEP + ["Technical Program Manager", "Technical Project Manager", "Engineering Program Manager",
-             "Infrastructure Project Manager", "IT Project Manager", "Delivery Manager", "Operations Program Manager",
-             "Chief of Staff", "AI Product Manager", "Product Operations", "AI Transformation", "AI Implementation",
-             "מנהלת פרויקטים", "מנהל תוכניות"]
+DEEP = ["Forward Deployed", "AI Engineer", "Project Manager", "Program Manager", "Product Manager", "מנהל פרויקטים"]
+AI_KW = ["Forward Deployed Engineer", "Deployment Strategist", "AI Solutions Engineer", "Solutions Engineer AI",
+         "AI Implementation", "AI Enablement", "AI Productivity", "AI Transformation", "AI Automation", "AI Builder",
+         "AI Adoption", "AI Operations", "Agentic AI", "GenAI", "Applied AI", "AI Deployment", "Implementation Engineer",
+         "Customer AI Engineer", "הטמעת AI", "בינה מלאכותית"]
+PM_KW = ["PMO", "מנהל מוצר", "Technical Program Manager", "Technical Project Manager", "Engineering Program Manager",
+         "IT Project Manager", "Delivery Manager", "Chief of Staff", "AI Product Manager", "AI Project Manager",
+         "Product Operations", "מנהלת פרויקטים", "מנהל תוכניות"]
+KW = DEEP + AI_KW + PM_KW
+# Title triage per track. A title that matches AI_KEEP is judged by AI_DROP only, so "FDE - Software Engineer" stays in.
+AI_KEEP = re.compile(r"forward[- ]?deploy|deployment (strategist|engineer|lead)|\bfde\b|ai (solutions?|engineer|builder|implement|"
+                     r"enablement|productivity|automation|transformation|operations|adoption|deployment|specialist|integration)|"
+                     r"solutions? (engineer|architect|consultant)|implementation (engineer|specialist|consultant|lead)|agentic|"
+                     r"gen ?ai|\bllm|applied ai|customer (ai )?engineer|automation engineer|הטמעת ai|בינה מלאכותית|מהנדס/?ת? פתרונות", re.I)
+AI_DROP = re.compile(r"research|scientist|machine learning|\bml\b|mlops|computer vision|deep learning|data engineer|algorithm|"
+                     r"hardware|firmware|silicon|asic|rf\b|intern\b|student|סטודנט|junior|ג'וניור|"
+                     r"sales (manager|representative|executive|director)|account (manager|executive)|business development|"
+                     r"pre-?sales|marketing|marketer|vlsi|\bcad\b|\bsoc\b|design automation|\bchip|\bhpc\b|\brl\b|\bsdr\b|\bbdr\b|recruit", re.I)
 KEEP = re.compile(r"program|project|pmo|delivery|chief of staff|product|operations|transformation|implementation|adoption|enablement|"
                   r"\bpm\b|\btpm\b|פרויקט|פרוייקט|תוכני|תכני|מוצר", re.I)
 DROP = re.compile(r"hardware|firmware|silicon|\bchip|asic|mechanic|electric|civil|construction|building|real estate|בני[יה]|בינוי|"
                   r"clinical|pharma|sales (manager|representative|executive|engineer|development)|business development|account (manager|executive)|presales|pre-sales|marketing manager|intern\b|student|סטודנט|"
                   r"junior|ג'וניור|associate|software engineer|developer|data scientist|מהנדס|ייצור|production planner", re.I)
+
+PM_ROLE = re.compile(r"product (manager|lead|owner)|program manager|project manager|\btpm\b|מנהל/?ת? (מוצר|פרויקט|תוכני)", re.I)
+
+def track(title):
+    """'ai', 'pm' or None (dropped). AI-flavoured PM titles stay on the pm track."""
+    if AI_KEEP.search(title) and not PM_ROLE.search(title):
+        return None if AI_DROP.search(title) else "ai"
+    return "pm" if KEEP.search(title) and not DROP.search(title) else None
+
 OUTSIDE_CENTER = re.compile(r"jerusalem|haifa|yokneam|caesarea|beer|be'er|negev|north district|south district|nazareth|karmiel|"
                             r"migdal|afula|ashdod|ashkelon|eilat|dimona|kiryat gat|sderot|tiberias|nahariya|acre|akko|nesher|beit shemesh|"
                             r"ירושלים|חיפה|יקנעם|באר שבע|נשר|כרמיאל|קריית (מוצקין|ים|ביאליק|אתא|שמונה|גת)|עכו|נהריה|טבריה|עפולה|צפת|"
@@ -69,7 +92,8 @@ for kw in KW:
 cands, stats = [], {"unique": len(seen), "known": 0, "title_drop": 0, "outside_center": 0}
 for j in seen.values():
     if j["id"] in KNOWN: stats["known"] += 1; continue
-    if not KEEP.search(j["title"]) or DROP.search(j["title"]): stats["title_drop"] += 1; continue
+    j["track"] = track(j["title"])
+    if not j["track"]: stats["title_drop"] += 1; continue
     if OUTSIDE_CENTER.search(j["location"]): stats["outside_center"] += 1; continue
     cands.append(j)
 
@@ -102,7 +126,12 @@ FLAGS = {"degree_required": re.compile(r"(degree|b\.?sc|תואר)[^.\n]{0,80}(re
          "office_only": re.compile(r"on-?site (only|5 days|full[- ]time)|fully on-?site|office-based|from the office (5|five)|no remote|עבודה מהמשרד בלבד|5 ימים במשרד", re.I),
          "shifts_oncall": re.compile(r"on-?call|shifts|night|משמרות|כוננות", re.I),
          "relocation": re.compile(r"relocat", re.I),
-         "hebrew_required": re.compile(r"hebrew", re.I)}
+         "hebrew_required": re.compile(r"hebrew", re.I),
+         # forward-deployed specifics: where the work happens and how much engineering is a hard requirement
+         "customer_onsite": re.compile(r"on-?site (with|at) (our |the )?customers?|days? a week (on-?site )?(with|at) (our |the )?customers?|embedded (with|in(side)?) (our |the )?customers?|at customer sites?", re.I),
+         "travel": re.compile(r"travel|נסיעות", re.I),
+         "dev_years": re.compile(r"\d+\+?\s*(?:-\s*\d+\s*)?years?[^.\n]{0,40}(software (development|engineering)|backend|hands-on (development|coding)|professional (software|development))", re.I),
+         "low_code_ok": re.compile(r"low-?code|no-?code|copilot studio|n8n|workato|make\.com|zapier|power automate", re.I)}
 WM = re.compile(r"[^.\n]{0,60}(hybrid|remote|work from home|office-based|on-?site|היברידי|מהבית|ימים במשרד|days (a week )?(in|from) the office)[^.\n]{0,60}", re.I)
 
 with ThreadPoolExecutor(3) as ex:

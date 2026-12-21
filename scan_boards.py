@@ -6,10 +6,23 @@ from concurrent.futures import ThreadPoolExecutor
 sys.stdout.reconfigure(encoding="utf-8"); sys.stderr.reconfigure(encoding="utf-8")
 KNOWN = {k.replace(":", "") for k in open(sys.argv[1], encoding="utf-8").read().split()} if len(sys.argv) > 1 else set()
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
-TERMS = ["מנהל פרויקטים טכנולוגיים", "מנהל פרויקטים IT", "מנהל תוכניות", "PMO", "Technical Program Manager",
+# Two tracks, as in scan_linkedin.py: "ai" (forward-deployed / AI-builder roles, the main focus) and "pm".
+TERMS = ["Forward Deployed Engineer", "FDE", "Deployment Strategist", "AI Solutions Engineer", "AI Engineer", "הטמעת AI",
+         "AI Implementation", "AI Enablement", "AI Automation", "AI Transformation", "אוטומציה AI", "בינה מלאכותית", "GenAI",
+         "Agentic AI", "Solutions Engineer",
+         "מנהל פרויקטים טכנולוגיים", "מנהל פרויקטים IT", "מנהל תוכניות", "PMO", "Technical Program Manager",
          "Program Manager", "Project Manager", "מנהל פרויקטים תשתיות", "מנהל מוצר", "Product Manager",
-         "מנהל מוצר AI", "AI Product Manager", "טרנספורמציה דיגיטלית", "הטמעת AI", "Delivery Manager"]
+         "מנהל מוצר AI", "AI Product Manager", "טרנספורמציה דיגיטלית", "Delivery Manager"]
 MAX_AGE_DAYS = 30  # Drushim shows a publish date; older posts are usually stale or already filled
+AI_KEEP = re.compile(r"forward[- ]?deploy|deployment (strategist|engineer|lead)|\bfde\b|ai (solutions?|engineer|builder|implement|"
+                     r"enablement|productivity|automation|transformation|operations|adoption|deployment|specialist|integration)|"
+                     r"solutions? (engineer|architect|consultant)|implementation (engineer|specialist|consultant|lead)|agentic|"
+                     r"gen ?ai|\bllm|applied ai|customer (ai )?engineer|automation engineer|הטמעת ai|בינה מלאכותית|"
+                     r"מהנדס/?ת? (פתרונות|אוטומציה|ai)|מיישם/?ת? ai|אוטומציה", re.I)
+AI_DROP = re.compile(r"research|scientist|machine learning|\bml\b|mlops|computer vision|deep learning|data engineer|algorithm|"
+                     r"hardware|firmware|silicon|asic|rf\b|intern\b|student|סטודנט|junior|ג'וניור|"
+                     r"sales (manager|representative|executive|director)|account (manager|executive)|business development|"
+                     r"pre-?sales|marketing|marketer|vlsi|\bcad\b|\bsoc\b|design automation|\bchip|\bhpc\b|\brl\b|\bsdr\b|\bbdr\b|recruit|מכירות|שיווק|אלגוריתם|חומרה|בודק|qa\b", re.I)
 KEEP = re.compile(r"program|project|pmo|delivery|chief of staff|product|operations|transformation|implementation|adoption|enablement|"
                   r"\bpm\b|\btpm\b|פרויקט|פרוייקט|תוכני|תכני|מוצר|טרנספורמציה|הטמע|\bAI\b", re.I)
 DROP = re.compile(r"hardware|firmware|silicon|\bchip|asic|mechanic|electric|civil|construction|building|real estate|בני[יה]|בינוי|"
@@ -17,6 +30,15 @@ DROP = re.compile(r"hardware|firmware|silicon|\bchip|asic|mechanic|electric|civi
                   r"presales|pre-sales|marketing manager|intern\b|student|סטודנט|junior|ג'וניור|associate|software engineer|developer|"
                   r"data scientist|מהנדס|ייצור|production planner|אינסטלציה|מיזוג|חשמל|התחדשות עירונית|תמ\"א|קבלן|שיפוצים|אחזקה|נדל\"ן|"
                   r"רכש|לוגיסטיקה|מכירות|מחסן|אמל\"ח|כטב\"ם|מוטס|איכות", re.I)
+
+PM_ROLE = re.compile(r"product (manager|lead|owner)|program manager|project manager|\btpm\b|מנהל/?ת? (מוצר|פרויקט|תוכני)", re.I)
+
+def track(title):
+    """'ai', 'pm' or None (dropped). AI-flavoured PM titles stay on the pm track."""
+    if AI_KEEP.search(title) and not PM_ROLE.search(title):
+        return None if AI_DROP.search(title) else "ai"
+    return "pm" if KEEP.search(title) and not DROP.search(title) else None
+
 OUTSIDE_CENTER = re.compile(r"jerusalem|haifa|yokneam|caesarea|beer|be'er|negev|nazareth|karmiel|nesher|beit shemesh|"
                             r"ירושלים|חיפה|יקנעם|באר שבע|נשר|כרמיאל|קריית (מוצקין|ים|ביאליק|אתא|שמונה|גת)|עכו|נהריה|טבריה|עפולה|צפת|"
                             r"אשדוד|אשקלון|אילת|דימונה|שדרות|נצרת|מגדל העמק|בית שמש|מעלה אדומים|קיסריה|הצפון|הדרום", re.I)
@@ -82,7 +104,8 @@ stats.update(unique=len(found), known=0, title_drop=0, too_old=0, outside_center
 cands = []
 for j in found.values():
     if j["id"].replace(":", "") in KNOWN: stats["known"] += 1; continue
-    if not KEEP.search(j["title"]) or DROP.search(j["title"]): stats["title_drop"] += 1; continue
+    j["track"] = track(j["title"])
+    if not j["track"]: stats["title_drop"] += 1; continue
     if j["posted"] and j["posted"] < cutoff: stats["too_old"] += 1; continue
     if OUTSIDE_CENTER.search(j["location"] + " " + j["title"]): stats["outside_center"] += 1; continue
     cands.append(j)
